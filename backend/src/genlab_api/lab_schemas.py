@@ -84,6 +84,8 @@ class ExperimentGroupCreate(BaseModel):
                 raise ValueError("Para regresión evaluationMethod debe estar entre 0 y 10")
             if scorer not in {0, 1, 2}:
                 raise ValueError("Para regresión scorer debe ser 0, 1 o 2")
+        from .services.operator_adaptation import validate_operator_parameters
+        self.parameters = validate_operator_parameters(parameters, self.task_type)
         return self
 
 
@@ -95,12 +97,30 @@ class ParameterPresetCreate(BaseModel):
     is_default: bool = False
 
 
+    @field_validator("parameters")
+    @classmethod
+    def validate_umad(cls, value):
+        if value is None:
+            return value
+        from .services.operator_adaptation import validate_operator_parameters
+        return validate_operator_parameters(value, "both")
+
+
 class ParameterPresetUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=120)
     description: str | None = Field(default=None, max_length=400)
     task_type: Literal["both", "regression", "classification"] | None = None
     parameters: dict[str, Any] | None = None
     is_default: bool | None = None
+
+
+    @field_validator("parameters")
+    @classmethod
+    def validate_umad(cls, value):
+        if value is None:
+            return value
+        from .services.operator_adaptation import validate_operator_parameters
+        return validate_operator_parameters(value, "both")
 
 
 class BatchCreate(BaseModel):

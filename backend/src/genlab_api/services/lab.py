@@ -24,6 +24,13 @@ from .experiments import ACTIVE_STATUSES, cleanup_outputs, launch
 # scientifically optimal configurations; investigators can create their own
 # reproducible presets from the Advanced Parameters page.
 COMMON_EVOLUTION_PARAMETERS = {
+    "adaptive_umad": True,
+    "operator_adaptation": "legacy",
+    "adaptation_rate": 0.08,
+    "adaptation_alpha_up": None,
+    "adaptation_beta_down": None,
+    "operator_epsilon": 0.02,
+    "operator_temperature": 1.0,
     "mutationProb": 0.10,
     "mutationDeleteRateProb": 0.05,
     "sizeTournament": 0.15,

@@ -9,3 +9,23 @@
 .shell>main{padding-top:76px}
 
 .about-hero{display:flex;justify-content:space-between;align-items:center;gap:28px;background:linear-gradient(135deg,#f8fffc,#e8f7f1)}.about-hero h2{font-size:28px;margin:8px 0 10px}.about-hero p{margin:0;color:#5d726d;max-width:760px}.about-kicker{color:#087b66;font-weight:800;letter-spacing:.05em;text-transform:uppercase;font-size:12px}.about-version{min-width:150px;border:1px solid #cce2db;background:white;border-radius:12px;padding:18px;display:grid;gap:3px;text-align:center}.about-version small{color:#71837f;text-transform:uppercase;letter-spacing:.06em}.about-version strong{font-size:32px;color:#0a735f}.about-version span{font-size:12px;color:#60746f;text-transform:capitalize}.about-grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}.about-grid .panel{height:calc(100% - 22px)}.about-grid p,.reference-card p,.panel>p{line-height:1.65}.about-lead{font-size:17px}.about-list{padding-left:20px;line-height:1.8}.reference-list{display:grid;gap:14px}.reference-card{border:1px solid #dce8e4;background:#f9fcfb;border-radius:10px;padding:17px}.reference-card h4{margin:0 0 8px;color:#173b34}.reference-card p{margin:0 0 14px}.reference-card .button,.about-hero .button,.legal-heading+.button{display:inline-flex;align-items:center;gap:7px}.reference-card svg,.panel .actions svg{width:17px;height:17px}.legal-heading{display:flex;align-items:center;gap:12px;padding:14px;background:#f3f8f6;border-radius:9px;margin-bottom:14px}.legal-heading>svg{color:#0a8f72}.legal-heading div{display:grid;gap:3px}.legal-heading span{color:#60746f;font-size:12px}.legal-disclaimer{border-left:3px solid #9abdb4;padding-left:13px;color:#536a65}@media(max-width:900px){.about-hero{display:grid}.about-version{justify-self:start}.about-grid{grid-template-columns:1fr}}
+
+/* UMAD diagnostics */
+.umad-controls { border: 1px solid #d5deeb; border-radius: 10px; padding: 1rem; }
+.table-scroll { overflow-x: auto; }
+.chart-line.operator-color-0 { stroke: #1976d2; }
+.chart-legend i.operator-color-0 { background: #1976d2; }
+.chart-line.operator-color-1 { stroke: #e65100; }
+.chart-legend i.operator-color-1 { background: #e65100; }
+.chart-line.operator-color-2 { stroke: #388e3c; }
+.chart-legend i.operator-color-2 { background: #388e3c; }
+.chart-line.operator-color-3 { stroke: #8e24aa; }
+.chart-legend i.operator-color-3 { background: #8e24aa; }
+.chart-line.operator-color-4 { stroke: #00838f; }
+.chart-legend i.operator-color-4 { background: #00838f; }
+.chart-line.operator-color-5 { stroke: #c62828; }
+.chart-legend i.operator-color-5 { background: #c62828; }
+.chart-line.operator-color-6 { stroke: #795548; }
+.chart-legend i.operator-color-6 { background: #795548; }
+.chart-line.operator-color-7 { stroke: #546e7a; }
+.chart-legend i.operator-color-7 { background: #546e7a; }

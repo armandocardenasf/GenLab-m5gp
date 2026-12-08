@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     lease_ttl_seconds: int = 86400
     api_prefix: str = "/api/v1"
     app_name: str = "GenLab M5GP API"
-    app_version: str = "1.0.0"
+    app_version: str = "1.1.0"
     release_channel: str = "stable"
 
     @property

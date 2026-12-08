@@ -1,7 +1,7 @@
 .PHONY: source install api frontend test verify srbench-install
 
 source:
-	python tools/install_core_from_github.py --ref main --copy-tests
+	python tools/install_core_from_github.py --copy-tests
 
 install: source
 	python -m pip install -e core

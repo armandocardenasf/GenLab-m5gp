@@ -1,3 +1,4 @@
+import { OperatorControls, OperatorAnalysis, type OperatorHistory } from './operators';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
@@ -922,6 +923,8 @@ export function RunDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [run, setRun] = useState<Experiment | null>(null);
+  const [operators, setOperators] = useState<OperatorHistory | null>(null);
+  const [metadata, setMetadata] = useState<Record<string, any> | null>(null);
   const [context, setContext] = useState<RunContext | null>(null);
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [history, setHistory] = useState<GenerationPoint[]>([]);
@@ -934,6 +937,8 @@ export function RunDetail() {
       const current = await api<Experiment>(`/runs/${id}`);
       setRun(current);
       const requests: Promise<any>[] = [
+        api<OperatorHistory>(`/runs/${id}/operator-history`).then(setOperators).catch(() => setOperators(null)),
+        api<Record<string, any>>(`/runs/${id}/run-metadata`).then(setMetadata).catch(() => setMetadata(null)),
         api<RunContext>(`/runs/${id}/context`).then(setContext).catch(() => setContext(null)),
         api<Dataset>(`/datasets/${current.dataset_id}`).then(setDataset).catch(() => setDataset(null)),
       ];
@@ -1033,6 +1038,8 @@ export function RunDetail() {
         <Panel title={tr(language, 'Artefactos', 'Artifacts')}>
           <div className="actions">
             {[
+              ...(operators?.available ? [['operator_history.json', false]] : []),
+              ...(metadata?.schema_version ? [['run_metadata.json', false], ['split_indices.json', false]] : []),
               ['model.joblib', false],
               ['predictions.csv', false],
               ['metrics.json', false],
@@ -1046,7 +1053,15 @@ export function RunDetail() {
           </div>
         </Panel>
       )}
-      {currentRun.task_type === 'regression' && history.length > 0 && (
+      <Panel title={tr(language, 'Versión y reproducibilidad', 'Version and reproducibility')}>
+        {metadata?.schema_version ? <><p>GenLab {metadata.genlab_version} · Core <code>{metadata.core?.commit || '—'}</code></p>
+          <p>{tr(language, 'Fuentes verificadas', 'Verified sources')}: {String(metadata.core?.source_verified ?? false)}</p>
+          <pre>{JSON.stringify(metadata.seeds, null, 2)}</pre>
+          <details><summary>{tr(language, 'Parámetros efectivos', 'Effective parameters')}</summary><pre>{JSON.stringify(metadata.effective_parameters || metadata.constructor_parameters, null, 2)}</pre></details>
+        </> : <p>{tr(language, 'Esta corrida no contiene metadatos de versión.', 'This run has no version metadata.')}</p>}
+      </Panel>
+      {currentRun.status === 'completed' && <Panel title={tr(language, 'Análisis de operadores UMAD', 'UMAD operator analysis')}><OperatorAnalysis data={operators} /></Panel>}
+      {history.length > 0 && (
         <Panel title={tr(language, 'Evolución por generación', 'Generation evolution')}>
           <LineChart series={[{ label: 'Train Fit', className: 'fit-series', points: history.map(point => ({ x: Number(point.generation), y: Number(point.fit) })) }]} xLabel={tr(language, 'Generación', 'Generation')} yLabel="Train Fit" />
         </Panel>
@@ -1097,6 +1112,7 @@ const CLASSIFICATION_EVALUATION_METHODS = [
 ] as const;
 
 type ParameterBuilderState = {
+  umad: Record<string, number | string | boolean | null>;
   evaluationMethod: number;
   scorer: number;
   generations: number;
@@ -1124,6 +1140,9 @@ function numberParameter(value: unknown, fallback: number): number {
 
 function defaultParameterBuilder(taskType: 'both' | 'regression' | 'classification'): ParameterBuilderState {
   return {
+    umad: {adaptive_umad: true, operator_adaptation: 'legacy', adaptation_rate: 0.08,
+      adaptation_alpha_up: null, adaptation_beta_down: null, operator_epsilon: 0.02,
+      operator_temperature: 1.0},
     evaluationMethod: taskType === 'classification' ? 0 : 4,
     scorer: 0,
     generations: 40,
@@ -1151,6 +1170,7 @@ function builderFromParameters(
 ): ParameterBuilderState {
   const defaults = defaultParameterBuilder(taskType);
   return {
+    umad: Object.fromEntries(Object.entries(defaults.umad).map(([key, value]) => [key, parameters[key] === undefined ? value : parameters[key]])),
     evaluationMethod: numberParameter(parameters.evaluationMethod, defaults.evaluationMethod),
     scorer: numberParameter(parameters.scorer, defaults.scorer),
     generations: numberParameter(parameters.generations, defaults.generations),
@@ -1179,6 +1199,7 @@ function parametersFromBuilder(
   taskType: 'both' | 'regression' | 'classification',
 ): Record<string, unknown> {
   const parameters: Record<string, unknown> = {
+    ...builder.umad,
     generations: Math.max(1, Math.round(builder.generations)),
     Individuals: Math.max(1, Math.round(builder.Individuals)),
     GenesIndividuals: Math.max(1, Math.round(builder.GenesIndividuals)),
@@ -1392,6 +1413,8 @@ export function ParameterPresets() {
                 <label className="checkbox-label"><input type="checkbox" checked={builder.verbose === 1} onChange={event => setBuilder(current => ({ ...current, verbose: event.target.checked ? 1 : 0 }))} />verbose</label>
                 <label className="checkbox-label"><input type="checkbox" checked={builder.useOpIF === 1} onChange={event => setBuilder(current => ({ ...current, useOpIF: event.target.checked ? 1 : 0 }))} />useOpIF</label>
               </div>
+              <OperatorControls values={builder.umad} hideSeed onChange={(key, value) =>
+                setBuilder(current => ({...current, umad: {...current.umad, [key]: value}}))} />
               <fieldset className="function-selector">
                 <legend>Functions set</legend>
                 <div className="function-grid">

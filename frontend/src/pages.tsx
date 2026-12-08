@@ -1,3 +1,4 @@
+import { OperatorControls, OperatorAnalysis, type OperatorHistory } from './operators';
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Code2, Download, ExternalLink, Eye, EyeOff, Scale } from 'lucide-react';
@@ -419,10 +420,18 @@ export function Experiments() {
   );
 }
 
-type ExperimentParameterValue = number | string | boolean;
+type ExperimentParameterValue = number | string | boolean | null;
 type ExperimentParameters = Record<string, ExperimentParameterValue>;
 
 const COMMON_PARAMETERS: ExperimentParameters = {
+  adaptive_umad: true,
+  operator_adaptation: 'legacy',
+  adaptation_rate: 0.08,
+  adaptation_alpha_up: null,
+  adaptation_beta_down: null,
+  operator_epsilon: 0.02,
+  operator_temperature: 1.0,
+  random_state: 42,
   generations: 40,
   Individuals: 512,
   GenesIndividuals: 64,
@@ -461,6 +470,7 @@ const CLASSIFICATION_PARAMETERS: ExperimentParameters = {
   k: 3,
   averageMode: 'macro',
   CrossAverage: false,
+  validation_random_state: 0,
 };
 
 const COMMON_PARAMETER_KEYS = [
@@ -615,6 +625,8 @@ export function NewExperiment() {
             </label>
           ))}
 
+          <OperatorControls values={params} onChange={setParameter} />
+
           {task === 'regression' ? (
             <>
               <label>
@@ -643,8 +655,8 @@ export function NewExperiment() {
                     setParameter('scorer', Number(event.target.value))
                   }
                 >
-                  <option value={0}>RMSE</option>
-                  <option value={1}>RMSE</option>
+                  <option value={0}>{Number(params.evaluationMethod) >= 2 ? "MSE" : "RMSE"}</option>
+                  <option value={1}>{Number(params.evaluationMethod) >= 2 ? "MSE" : "RMSE"}</option>
                   <option value={2}>R²</option>
                 </select>
               </label>
@@ -692,6 +704,11 @@ export function NewExperiment() {
                   <option value="weighted">{t('newExperiment.weighted')}</option>
                   <option value="samples">{t('newExperiment.samples')}</option>
                 </select>
+              </label>
+              <label>validation_random_state
+                <input type="number" min={0} max={4294967295} step={1} required
+                  value={Number(params.validation_random_state)}
+                  onChange={e => setParameter('validation_random_state', Number(e.target.value))} />
               </label>
               <label>
                 {t('newExperiment.crossValidationSplits')}
@@ -746,6 +763,8 @@ export function ExperimentDetail() {
   const [actionError, setActionError] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
   const [downloadingArtifact, setDownloadingArtifact] = useState<string | null>(null);
+  const [operators, setOperators] = useState<OperatorHistory | null>(null);
+  const [runMetadata, setRunMetadata] = useState<Record<string, any> | null>(null);
   const [visualization, setVisualization] =
     useState<ExperimentVisualization | null>(null);
 
@@ -757,6 +776,12 @@ export function ExperimentDetail() {
     } catch {
       setDataset(null);
     }
+    const optional = await Promise.allSettled([
+      api<OperatorHistory>(`/experiments/${current.id}/operator-history`),
+      api<Record<string, any>>(`/experiments/${current.id}/run-metadata`),
+    ]);
+    setOperators(optional[0].status === 'fulfilled' ? optional[0].value : null);
+    setRunMetadata(optional[1].status === 'fulfilled' ? optional[1].value : null);
     if (current.status === 'completed') {
       try {
         const [history, testResults] = await Promise.all([
@@ -994,6 +1019,11 @@ export function ExperimentDetail() {
         {experiment.status === 'completed' ? (
           <div className="actions">
             {[
+              ...(operators?.available ? [{filename: 'operator_history.json', label: t('umad.download')}] : []),
+              ...(runMetadata?.schema_version ? [
+                {filename: 'run_metadata.json', label: t('umad.metadata')},
+                {filename: 'split_indices.json', label: t('umad.split')},
+              ] : []),
               { filename: 'model.joblib', label: t('artifact.trainedModel') },
               { filename: 'predictions.csv', label: t('artifact.predictionsCsv') },
               { filename: 'metrics.json', label: t('artifact.metricsJson') },
@@ -1042,8 +1072,19 @@ export function ExperimentDetail() {
         )}
       </Panel>
 
-      {currentExperiment.task_type === 'regression' &&
-        generationHistory.length > 0 && (
+      <Panel title={t('umad.metadata')}>
+        {runMetadata?.schema_version ? <>
+          <p>GenLab {runMetadata.genlab_version} · Core <code>{runMetadata.core?.commit || t('umad.unknownVersion')}</code></p>
+          <p>{t('umad.verified')}: {String(runMetadata.core?.source_verified ?? false)}</p>
+          <p>{t('umad.seeds')}: <code>{JSON.stringify(runMetadata.seeds)}</code></p>
+          <details><summary>{t('umad.effective')}</summary><pre>{JSON.stringify(runMetadata.effective_parameters || runMetadata.constructor_parameters, null, 2)}</pre></details>
+        </> : <p>{t('umad.unknownVersion')}</p>}
+      </Panel>
+      {currentExperiment.status === 'completed' && <Panel title={t('umad.analysis')}>
+        <OperatorAnalysis data={operators} />
+      </Panel>}
+
+      {generationHistory.length > 0 && (
           <Panel title={t('chart.generationTitle')}>
 <p className="panel-description">{t('chart.generationDescription')}</p>
             <LineChart

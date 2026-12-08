@@ -37,6 +37,8 @@ def _json_value(value):
         return {str(key): _json_value(item) for key, item in value.items()}
     if isinstance(value, (list, tuple, set)):
         return [_json_value(item) for item in value]
+    if hasattr(value, "tolist"):
+        return _json_value(value.tolist())
     if hasattr(value, "item"):
         try:
             return _json_value(value.item())
@@ -51,6 +53,10 @@ def _effective_parameters(model) -> dict:
         values = model.get_params(deep=False)
     except Exception:
         values = {}
+    if not values:
+        for name, parameter in inspect.signature(type(model).__init__).parameters.items():
+            if name != "self" and hasattr(model, name):
+                values[name] = getattr(model, name)
     return _json_value(values)
 
 
@@ -88,7 +94,7 @@ def build_experiment_json(
     dataset_name: str,
     algorithm: str,
     params: dict,
-    random_state: int,
+    random_state: int | None,
     process_time: float,
     wall_time: float,
     model_size,
@@ -104,7 +110,7 @@ def build_experiment_json(
         "dataset": dataset_name,
         "algorithm": algorithm,
         "params": _json_value(params),
-        "random_state": int(random_state),
+        "random_state": int(random_state) if random_state is not None else None,
         "process_time": _json_value(float(process_time)),
         "time_time": _json_value(float(wall_time)),
         "training_time": _json_value(float(wall_time)),
@@ -202,6 +208,7 @@ def _monitor_generation_progress(
     log_path: Path,
     total_generations: int,
     stop_event: threading.Event,
+    fitness_offset: float = 0.0,
 ) -> None:
     """Read generation and fitness messages printed by the original engine."""
     position = 0
@@ -213,7 +220,7 @@ def _monitor_generation_progress(
         if generation <= last_generation:
             return
         last_generation = generation
-        history.append({"generation": generation, "fit": float(fit)})
+        history.append({"generation": generation, "fit": float(fit) - fitness_offset})
         _persist_progress(
             experiment_id,
             {
@@ -356,6 +363,8 @@ def run_experiment(experiment_id: str, physical_gpu_id: int) -> None:
             )
             from sklearn.model_selection import KFold, StratifiedKFold, train_test_split
 
+            from .services.operator_adaptation import ensure_gpu_runtime
+            ensure_gpu_runtime()
             from m5gp import m5gpClassifier, m5gpRegressor
 
             from .services.files import read_dataset
@@ -401,8 +410,6 @@ def run_experiment(experiment_id: str, physical_gpu_id: int) -> None:
                     )
                     splits = list(splitter.split(X))
                 train_index, test_index = splits[fold_index % len(splits)]
-                X_train, X_test = X[train_index], X[test_index]
-                y_train, y_test = y[train_index], y[test_index]
             else:
                 test_size = _float_or_default(
                     split_config.get("test_size"), settings.test_size
@@ -413,15 +420,16 @@ def run_experiment(experiment_id: str, physical_gpu_id: int) -> None:
                     if train_size_value is not None
                     else None
                 )
-                X_train, X_test, y_train, y_test = train_test_split(
-                    X,
-                    y,
+                train_index, test_index = train_test_split(
+                    np.arange(len(y)),
                     train_size=train_size,
                     test_size=test_size,
                     random_state=split_seed,
                     stratify=stratify,
                 )
 
+            X_train, X_test = X[train_index], X[test_index]
+            y_train, y_test = y[train_index], y[test_index]
             split_config.update(
                 {
                     "strategy": split_strategy,
@@ -433,6 +441,10 @@ def run_experiment(experiment_id: str, physical_gpu_id: int) -> None:
                 }
             )
 
+            (artifact_dir / "split_indices.json").write_text(
+                json.dumps({"train": train_index.tolist(), "test": test_index.tolist()}),
+                encoding="utf-8",
+            )
             experiment.progress = {
                 "stage": "preparing",
                 "percent": 5,
@@ -445,17 +457,54 @@ def run_experiment(experiment_id: str, physical_gpu_id: int) -> None:
                 if experiment.task_type == "regression"
                 else m5gpClassifier
             )
-            constructor_values = dict(experiment.parameters or {})
+            from .services.operator_adaptation import (
+                core_provenance, file_sha256, operator_payload, require_updated_core,
+                validate_operator_parameters,
+            )
+            require_updated_core(estimator_class)
+            requested_parameters = dict(experiment.parameters or {})
+            constructor_values = dict(requested_parameters)
             constructor_values.pop("_genlab_split", None)
-            # GenLab obtiene el avance por generación a partir de la salida nativa
-            # de M5GP. Mantener verbose=1 garantiza progreso visible incluso si
-            # un preset personalizado desactiva accidentalmente la salida.
             constructor_values["verbose"] = 1
-            parameters = _constructor_parameters(estimator_class, constructor_values)
-            parameters.setdefault("logPath", str(artifact_dir / "log") + os.sep)
+            resolved = validate_operator_parameters(constructor_values, experiment.task_type)
+            resolved.setdefault("random_state", settings.random_state)
+            parameters = _constructor_parameters(estimator_class, resolved)
+            ignored_parameters = sorted(set(resolved) - set(parameters))
+            if ignored_parameters:
+                print("Parámetros ajenos al constructor (registrados):", ignored_parameters)
+            parameters.setdefault(
+                "logPath", str(artifact_dir / "log") + os.sep
+            )
 
             model = estimator_class(**parameters)
-            total_generations = max(int(getattr(model, "generations", 1) or 1), 1)
+            core_info = core_provenance(estimator_class)
+            constructor_parameters = _effective_parameters(model)
+            # Save provenance before fitting, including failed executions.
+            run_metadata = {
+                "schema_version": 2,
+                "genlab_version": settings.app_version,
+                "core": core_info,
+                "requested_parameters": requested_parameters,
+                "constructor_parameters": constructor_parameters,
+                "ignored_parameters": ignored_parameters,
+                "seeds": {
+                    "evolution": getattr(model, "random_state", None),
+                    "validation": getattr(model, "validation_random_state", None),
+                    "external_split": split_seed,
+                },
+                "dataset_sha256": file_sha256(dataset_path),
+                "dataset_sha256_registered": dataset.sha256,
+                "feature_columns": list(x_frame.columns),
+                "target_column": experiment.target_column,
+                "split": {**split_config, "stratified": stratify is not None},
+                "physical_gpu_id": physical_gpu_id,
+            }
+            (artifact_dir / "run_metadata.json").write_text(
+                json.dumps(_json_value(run_metadata), indent=2, allow_nan=False), encoding="utf-8"
+            )
+            total_generations = max(
+                int(getattr(model, "generations", 1) or 1), 1
+            )
             experiment.progress = {
                 "stage": "training",
                 "percent": 8,
@@ -468,7 +517,14 @@ def run_experiment(experiment_id: str, physical_gpu_id: int) -> None:
             stop_monitor = threading.Event()
             monitor = threading.Thread(
                 target=_monitor_generation_progress,
-                args=(experiment.id, log_path, total_generations, stop_monitor),
+                args=(
+                    experiment.id,
+                    log_path,
+                    total_generations,
+                    stop_monitor,
+                    (-float(getattr(getattr(inspect.getmodule(estimator_class), "gpG", None), "MAX_R2_NEG", -5000))
+                     if experiment.task_type == "regression" and getattr(model, "evaluationMethod", None) == 1 else 0.0),
+                ),
                 daemon=True,
             )
             monitor.start()
@@ -495,6 +551,23 @@ def run_experiment(experiment_id: str, physical_gpu_id: int) -> None:
             }
             db.commit()
 
+            run_metadata["effective_parameters"] = _effective_parameters(model)
+            run_metadata["evolution_seeds"] = _json_value(getattr(model, "evolution_seeds_", []))
+            run_metadata["initial_fitness"] = _json_value(getattr(model, "initial_fitness_", None))
+            run_metadata["final_fitness"] = _json_value(getattr(model, "final_fitness_", None))
+            final_estimator = getattr(getattr(model, "cuModel", None), "estimator", getattr(model, "cuModel", None))
+            try:
+                run_metadata["final_estimator_parameters"] = _json_value(final_estimator.get_params())
+            except (AttributeError, TypeError):
+                run_metadata["final_estimator_parameters"] = None
+            run_metadata["seeds"]["estimator"] = (run_metadata["final_estimator_parameters"] or {}).get("random_state")
+            run_metadata["internal_validation_plan"] = _json_value(getattr(model, "_classification_validation_plan_", None))
+            operators = operator_payload(model, _json_value)
+            for filename, payload in (("run_metadata.json", run_metadata), ("operator_history.json", operators)):
+                (artifact_dir / filename).write_text(
+                    json.dumps(_json_value(payload), indent=2, ensure_ascii=False, allow_nan=False),
+                    encoding="utf-8",
+                )
             train_prediction = np.asarray(model.predict(X_train)).reshape(-1)
             prediction = np.asarray(model.predict(X_test)).reshape(-1)
             classification_details = None
@@ -684,7 +757,7 @@ def run_experiment(experiment_id: str, physical_gpu_id: int) -> None:
                 dataset_name=Path(dataset.original_name).stem,
                 algorithm=estimator_class.__name__,
                 params=_effective_parameters(model),
-                random_state=split_seed,
+                random_state=getattr(model, "random_state", None),
                 process_time=process_elapsed,
                 wall_time=wall_elapsed,
                 target_noise=_float_or_default(
@@ -701,6 +774,7 @@ def run_experiment(experiment_id: str, physical_gpu_id: int) -> None:
             )
             result_document["validation"] = _json_value(split_config)
             result_document["run_id"] = experiment.id
+            result_document.update({"run_metadata": _json_value(run_metadata), "operator_history_": operators["history"]})
             (artifact_dir / "experiment.json").write_text(
                 json.dumps(
                     result_document,

@@ -58,6 +58,8 @@ class ExperimentCreate(BaseModel):
                 )
             parameters.setdefault("evaluationMethod",4)
             parameters.setdefault("scorer",0)
+        from .services.operator_adaptation import validate_operator_parameters
+        parameters = validate_operator_parameters(parameters, self.task_type)
         self.parameters=parameters
         return self
 class ExperimentOut(BaseModel):

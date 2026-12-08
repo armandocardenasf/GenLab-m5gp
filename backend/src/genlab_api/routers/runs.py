@@ -132,3 +132,13 @@ def artifact(filename: str, run: Experiment = Depends(owned_run)):
 @router.get("/{run_id}/log")
 def log(run: Experiment = Depends(owned_run)):
     return legacy.log(run)
+
+
+@router.get("/{run_id}/operator-history")
+def operator_history(run: Experiment = Depends(owned_run)):
+    return legacy.operator_history(run)
+
+
+@router.get("/{run_id}/run-metadata")
+def run_metadata(run: Experiment = Depends(owned_run)):
+    return legacy.run_metadata(run)

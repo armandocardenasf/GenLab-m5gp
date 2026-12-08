@@ -254,6 +254,9 @@ def artifact(
     experiment: Experiment = Depends(owned_experiment),
 ):
     allowed = {
+        "operator_history.json",
+        "run_metadata.json",
+        "split_indices.json",
         "model.joblib",
         "predictions.csv",
         "metrics.json",
@@ -339,6 +342,23 @@ def test_results(
         payload["displayed_points"] = count
         return payload
     return _sample_test_results(payload, max_points=max_points)
+
+
+def _optional_run_artifact(experiment: Experiment, filename: str) -> dict:
+    path = _artifact_directory(experiment) / filename
+    if path.is_file():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return {"available": False, "history": [], "core": None}
+
+
+@router.get("/{experiment_id}/operator-history")
+def operator_history(experiment: Experiment = Depends(owned_experiment)):
+    return _optional_run_artifact(experiment, "operator_history.json")
+
+
+@router.get("/{experiment_id}/run-metadata")
+def run_metadata(experiment: Experiment = Depends(owned_experiment)):
+    return _optional_run_artifact(experiment, "run_metadata.json")
 
 
 @router.get("/{experiment_id}/visualization")

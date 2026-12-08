@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 DEFAULT_REPO = "https://github.com/armandocardenasf/m5gp-2.0.git"
+REVIEWED_CORE_REF = "91b66828732f5994cab3030400c7a12f638af086"
 SOURCE_FILES = (
     "m5gp.py",
     "m5gpGlobals.py",
@@ -37,11 +38,10 @@ def run(command: list[str], cwd: Path | None = None) -> None:
 
 
 def clone(repo: str, ref: str, destination: Path) -> str:
-    try:
-        run(["git", "clone", "--depth", "1", "--branch", ref, repo, str(destination)])
-    except subprocess.CalledProcessError:
-        run(["git", "clone", repo, str(destination)])
-        run(["git", "checkout", ref], cwd=destination)
+    # A commit SHA cannot be passed to clone --branch. A single checkout also
+    # avoids retrying a failed clone into an existing destination directory.
+    run(["git", "clone", "--no-checkout", repo, str(destination)])
+    run(["git", "checkout", ref], cwd=destination)
     return subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=destination, text=True
     ).strip()
@@ -79,7 +79,7 @@ def add_test_bootstrap(text: str) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo", default=DEFAULT_REPO)
-    parser.add_argument("--ref", default="main")
+    parser.add_argument("--ref", default=REVIEWED_CORE_REF)
     parser.add_argument("--project", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--copy-tests", action="store_true")
     args = parser.parse_args()

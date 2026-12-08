@@ -9,7 +9,7 @@ def test_about_endpoint_is_public_and_complete():
     payload = response.json()
 
     assert payload["product_name"] == "GenLab M5GP"
-    assert payload["version"] == "1.0.0"
+    assert payload["version"] == "1.1.0"
     assert payload["copyright"]["holder"] == "Dr. Luis Armando Cardenas Florido"
     assert "Tecnológico Nacional de México" in payload["supporting_institutions"]
     assert "Instituto Tecnológico de Ensenada" in payload["supporting_institutions"]

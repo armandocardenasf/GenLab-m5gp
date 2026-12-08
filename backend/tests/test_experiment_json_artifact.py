@@ -47,6 +47,7 @@ def test_regression_result_document_matches_srbench_style_fields():
         "random_state",
         "process_time",
         "time_time",
+        "training_time",
         "target_noise",
         "feature_noise",
         "model_size",

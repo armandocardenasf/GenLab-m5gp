@@ -1,3 +1,5 @@
+> **Actualización incremental 1.1.0 — UMAD:** parámetros adaptativos para ambas tareas, historial de operadores, procedencia y semillas por ejecución. Consulte [la guía de integración y actualización](docs/INTEGRACION_UMAD.md), [los cambios por archivo](docs/CAMBIOS_POR_ARCHIVO.md) y [la validación](docs/VALIDACION_UMAD.md). Core revisado: `91b66828732f5994cab3030400c7a12f638af086`.
+
 # GenLab M5GP
 
 GenLab M5GP es una plataforma Web y API REST para ejecutar, administrar y analizar experimentos de **M5GP 2.0** sobre GPU. La plataforma conserva el motor M5GP como una fuente independiente y añade una capa de experimentación reproducible para regresión simbólica y clasificación, con múltiples datasets, múltiples corridas, validación Train/Test o K-fold, lotes de ejecución, resultados agregados e individuales, visualizaciones y exportación de resultados.

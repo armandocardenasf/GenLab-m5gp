@@ -9,9 +9,9 @@ from genlab_api.worker import _constructor_parameters
 
 
 def test_system_profiles_have_expected_cost_levels():
-    assert [item["parameters"]["generations"] for item in SYSTEM_PRESETS] == [30, 50, 100]
-    assert [item["parameters"]["Individuals"] for item in SYSTEM_PRESETS] == [256, 512, 1024]
-    assert [item["parameters"]["GenesIndividuals"] for item in SYSTEM_PRESETS] == [64, 64, 128]
+    assert [item["parameters"]["generations"] for item in SYSTEM_PRESETS] == [15, 40, 128, 40]
+    assert [item["parameters"]["Individuals"] for item in SYSTEM_PRESETS] == [256, 512, 1024, 512]
+    assert [item["parameters"]["GenesIndividuals"] for item in SYSTEM_PRESETS] == [64, 64, 128, 64]
     defaults = [item for item in SYSTEM_PRESETS if item["is_default"]]
     assert len(defaults) == 1
     assert defaults[0]["id"] == "system-standard"
